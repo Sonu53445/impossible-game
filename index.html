@@ -3,9 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f111a" />
+  <meta name="theme-color" content="#100e29" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>IMPOSSIBLE — Optical Illusion Puzzle Game</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -13,59 +16,152 @@
     <!-- Main Interactive Canvas -->
     <canvas id="game-canvas" aria-label="Impossible puzzle game canvas"></canvas>
 
-    <!-- Ambient Screen Vignette -->
+    <!-- Ambient Screen Vignette & Goal Celebration Glow -->
     <div class="vignette" aria-hidden="true"></div>
+    <div id="goal-glow" class="goal-glow" aria-hidden="true"></div>
+
+    <!-- Smooth Iris / Fade Transition Curtain -->
+    <div id="iris-transition" class="iris-transition" aria-hidden="true"></div>
 
     <!-- In-Game HUD -->
     <header id="hud" class="hud hidden" aria-label="Game controls">
       <div class="hud-left">
-        <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game" title="Pause (Esc)">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <line x1="8" y1="5" x2="8" y2="19"></line>
-            <line x1="16" y1="5" x2="16" y2="19"></line>
+        <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game" data-tooltip="Pause (Esc)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="9" y1="6" x2="9" y2="18"></line>
+            <line x1="15" y1="6" x2="15" y2="18"></line>
           </svg>
         </button>
-        <div class="level-badge">
-          <span id="hud-level-num" class="level-num">I</span>
+
+        <div class="level-badge glass-pill">
+          <span id="hud-level-num" class="level-num" aria-hidden="true">I</span>
           <div class="level-meta">
-            <span id="hud-level-name" class="level-name">The Beginning</span>
-            <span id="hud-status-pill" class="status-pill">Perspective 0°</span>
+            <div class="level-title-row">
+              <span id="hud-level-name" class="level-name">The Beginning</span>
+            </div>
+            <div class="level-sub-row">
+              <span id="hud-chapter-count" class="chapter-count">1 / 50</span>
+              <div id="hud-progress-dots" class="progress-dots" aria-label="Act chapter progress"></div>
+              <span id="hud-status-pill" class="status-pill sr-only">0° • Normal</span>
+            </div>
+          </div>
+
+          <!-- Animated World Rotation & Gravity Dial -->
+          <div id="hud-rot-dial" class="rot-dial" title="Perspective rotation &amp; gravity" aria-label="Perspective dial">
+            <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
+              <circle cx="18" cy="18" r="14" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.18)" stroke-width="1.3"></circle>
+              <circle cx="18" cy="4" r="1.4" fill="rgba(248,203,134,0.65)"></circle>
+              <circle cx="32" cy="18" r="1.1" fill="rgba(255,255,255,0.3)"></circle>
+              <circle cx="18" cy="32" r="1.1" fill="rgba(255,255,255,0.3)"></circle>
+              <circle cx="4" cy="18" r="1.1" fill="rgba(255,255,255,0.3)"></circle>
+              <g id="hud-dial-needle" class="dial-needle">
+                <polygon points="18,6 20.5,18 18,22 15.5,18" fill="var(--accent)"></polygon>
+              </g>
+              <circle id="hud-dial-grav" cx="18" cy="18" r="2.6" fill="#f3f1ec"></circle>
+            </svg>
           </div>
         </div>
       </div>
 
       <div class="hud-right">
-        <button id="btn-hud-sound" class="icon-btn" type="button" aria-label="Toggle sound" title="Toggle Sound">
-          <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-          </svg>
-          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <line x1="23" y1="9" x2="17" y2="15"></line>
-            <line x1="17" y1="9" x2="23" y2="15"></line>
-          </svg>
-        </button>
-        <button id="btn-hud-restart" class="icon-btn" type="button" aria-label="Restart level" title="Restart Level (R)">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="23 4 23 10 17 10"></polyline>
-            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-          </svg>
-        </button>
+        <div class="icon-group glass-pill">
+          <button id="btn-hud-help" class="icon-btn icon-btn-bare" type="button" aria-label="Toggle controls hint" data-tooltip="Controls (?)">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M9.5 9.5a2.6 2.6 0 0 1 5 .7c0 1.8-2.5 2.2-2.5 3.8"></path>
+              <circle cx="12" cy="17.2" r="0.6" fill="currentColor"></circle>
+            </svg>
+          </button>
+
+          <button id="btn-hud-sound" class="icon-btn icon-btn-bare sound-on" type="button" aria-label="Toggle sound" data-tooltip="Toggle Sound">
+            <svg id="icon-sound-on" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path class="sound-wave-1" d="M15.2 8.8a4.6 4.6 0 0 1 0 6.4"></path>
+              <path class="sound-wave-2" d="M18.6 5.6a9 9 0 0 1 0 12.8"></path>
+            </svg>
+            <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="22" y1="9" x2="16" y2="15"></line>
+              <line x1="16" y1="9" x2="22" y2="15"></line>
+            </svg>
+          </button>
+
+          <button id="btn-hud-restart" class="icon-btn icon-btn-bare" type="button" aria-label="Restart level" data-tooltip="Restart (R)">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div id="zoom-controls" class="zoom-pill glass-pill" role="group" aria-label="Camera zoom">
+          <button id="btn-zoom-out" class="icon-btn icon-btn-bare zoom-btn" type="button" aria-label="Zoom out" data-tooltip="Zoom Out (-)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="6" y1="12" x2="18" y2="12"></line>
+            </svg>
+          </button>
+          <button id="btn-zoom-reset" class="zoom-readout" type="button" aria-label="Reset zoom to 100%" data-tooltip="Reset Zoom (0)">100%</button>
+          <button id="btn-zoom-in" class="icon-btn icon-btn-bare zoom-btn" type="button" aria-label="Zoom in" data-tooltip="Zoom In (+)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="12" y1="6" x2="12" y2="18"></line>
+              <line x1="6" y1="12" x2="18" y2="12"></line>
+            </svg>
+          </button>
+        </div>
       </div>
     </header>
+
+    <!-- Level Intro Title Card (letter-by-letter reveal then glides to HUD) -->
+    <div id="level-intro-card" class="level-intro-card hidden" aria-hidden="true">
+      <div id="level-intro-text" class="level-intro-text"></div>
+      <div id="level-intro-sub" class="level-intro-sub"></div>
+    </div>
+
+    <!-- Floating World-Space Interactable Prompt -->
+    <div id="world-interact-prompt" class="world-interact-prompt hidden" role="status" aria-live="polite">
+      <kbd class="keycap keycap-sm" data-key=" ">Space</kbd>
+      <span id="world-interact-label">Interact</span>
+    </div>
 
     <!-- Subtle Contextual Prompt / Hint Banner -->
     <div id="prompt-banner" class="prompt-banner hidden" role="status" aria-live="polite">
       <span id="prompt-text"></span>
     </div>
 
-    <!-- Desktop Subtle Controls Legend -->
-    <div id="desktop-hints" class="desktop-hints hidden" aria-hidden="true">
-      <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> or Click to Move</span>
-      <span><kbd>Q</kbd> <kbd>E</kbd> Rotate</span>
-      <span><kbd>Space</kbd> Interact</span>
+    <!-- Progressive Desktop Controls Hint with 3D Keycaps -->
+    <div id="desktop-hints" class="desktop-hints glass-pill hidden" aria-label="Keyboard controls">
+      <div class="hint-group" data-control="move">
+        <span class="keycap-cluster">
+          <kbd class="keycap" data-key="w" data-alias="arrowup">W</kbd>
+          <kbd class="keycap" data-key="a" data-alias="arrowleft">A</kbd>
+          <kbd class="keycap" data-key="s" data-alias="arrowdown">S</kbd>
+          <kbd class="keycap" data-key="d" data-alias="arrowright">D</kbd>
+        </span>
+        <span class="hint-label">or Click to Move</span>
+      </div>
+      <div class="hint-sep" aria-hidden="true"></div>
+      <div class="hint-group" data-control="rotate">
+        <span class="keycap-cluster">
+          <kbd class="keycap" data-key="q">Q</kbd>
+          <kbd class="keycap" data-key="e">E</kbd>
+        </span>
+        <span class="hint-label">Rotate</span>
+      </div>
+      <div class="hint-sep" aria-hidden="true"></div>
+      <div class="hint-group" data-control="interact">
+        <span class="keycap-cluster">
+          <kbd class="keycap keycap-wide" data-key=" " data-alias="enter">Space</kbd>
+        </span>
+        <span class="hint-label">Interact</span>
+      </div>
+      <div class="hint-sep" aria-hidden="true"></div>
+      <div class="hint-group">
+        <span class="keycap-cluster">
+          <kbd class="keycap" data-key="-" data-alias="_">-</kbd>
+          <kbd class="keycap" data-key="=" data-alias="+">+</kbd>
+        </span>
+        <span class="hint-label">or Scroll Zoom</span>
+      </div>
     </div>
 
     <!-- Mobile Touch Controls -->
@@ -73,27 +169,29 @@
       <div class="dpad-wrap">
         <div class="dpad-diamond">
           <button id="touch-up-left" class="dpad-btn dpad-nw" type="button" data-dir="nw" aria-label="Move up-left">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6"></polyline>
             </svg>
           </button>
           <button id="touch-up-right" class="dpad-btn dpad-ne" type="button" data-dir="ne" aria-label="Move up-right">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="18 15 12 9 6 15"></polyline>
             </svg>
           </button>
           <button id="touch-down-left" class="dpad-btn dpad-sw" type="button" data-dir="sw" aria-label="Move down-left">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
           <button id="touch-down-right" class="dpad-btn dpad-se" type="button" data-dir="se" aria-label="Move down-right">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
           </button>
         </div>
       </div>
+
+      <div class="touch-tap-pill glass-pill">Tap tile to move</div>
 
       <div class="action-wrap">
         <div class="rotate-pair">
@@ -117,22 +215,22 @@
       </div>
     </div>
 
-    <!-- MAIN MENU -->
-    <section id="screen-menu" class="overlay-screen active" aria-label="Main Menu">
-      <div class="menu-card">
+    <!-- MAIN MENU / TITLE SCREEN (over floating architectural blocks) -->
+    <section id="screen-menu" class="overlay-screen overlay-menu active" aria-label="Main Menu">
+      <div class="menu-card glass-panel">
         <div class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 96 96" width="76" height="76">
-            <polygon points="48,10 82,29 82,67 48,86 14,67 14,29" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.35"/>
-            <polygon points="48,18 74,33 48,48 22,33" fill="rgba(255,255,255,0.22)"/>
-            <polygon points="22,33 48,48 48,78 22,63" fill="rgba(255,255,255,0.11)"/>
-            <polygon points="74,33 74,63 48,78 48,48" fill="rgba(255,255,255,0.05)"/>
-            <polyline points="48,18 48,48 74,33" fill="none" stroke="currentColor" stroke-width="1.6"/>
-            <polyline points="22,33 48,48 48,78" fill="none" stroke="currentColor" stroke-width="1.6"/>
-            <circle cx="48" cy="48" r="3.2" fill="#f3d6a4"/>
+            <polygon points="48,10 82,29 82,67 48,86 14,67 14,29" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.4"></polygon>
+            <polygon points="48,18 74,33 48,48 22,33" fill="rgba(255,255,255,0.24)"></polygon>
+            <polygon points="22,33 48,48 48,78 22,63" fill="rgba(255,255,255,0.12)"></polygon>
+            <polygon points="74,33 74,63 48,78 48,48" fill="rgba(255,255,255,0.06)"></polygon>
+            <polyline points="48,18 48,48 74,33" fill="none" stroke="currentColor" stroke-width="1.6"></polyline>
+            <polyline points="22,33 48,48 48,78" fill="none" stroke="currentColor" stroke-width="1.6"></polyline>
+            <circle cx="48" cy="48" r="3.4" fill="var(--accent)"></circle>
           </svg>
         </div>
         <p class="eyebrow">AN ARCHITECTURAL ILLUSION</p>
-        <h1 class="game-title">IMPOSSIBLE</h1>
+        <h1 class="game-title display-font">IMPOSSIBLE</h1>
         <p class="subtitle">Explore paradoxical rooms where perspective reshapes geometry and gravity bends to your will.</p>
 
         <div class="menu-actions">
@@ -147,32 +245,39 @@
       </div>
     </section>
 
-    <!-- LEVEL SELECT -->
+    <!-- LEVEL SELECT (Glowing Constellation Path) -->
     <section id="screen-levels" class="overlay-screen" aria-label="Chapter Selection">
-      <div class="panel-card">
+      <div class="panel-card panel-wide glass-panel">
         <div class="panel-header">
           <button id="btn-levels-back" class="icon-btn" type="button" aria-label="Back to menu">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6"></polyline>
             </svg>
           </button>
-          <h2>Chapters</h2>
+          <h2 class="display-font">Chapters</h2>
           <span class="panel-spacer"></span>
         </div>
-        <div id="levels-grid" class="levels-grid"></div>
+        <div id="act-tabs" class="act-tabs" role="tablist" aria-label="Chapter acts"></div>
+        <div class="constellation-wrap">
+          <svg id="constellation-lines" class="constellation-lines" viewBox="0 0 600 180" preserveAspectRatio="none" aria-hidden="true">
+            <path class="constellation-track" d="M 54 28 L 546 28 C 578 28, 578 86, 300 86 C 22 86, 22 144, 54 144 L 546 144" fill="none"></path>
+            <path id="constellation-lit" class="constellation-lit" d="M 54 28 L 546 28 C 578 28, 578 86, 300 86 C 22 86, 22 144, 54 144 L 546 144" fill="none"></path>
+          </svg>
+          <div id="levels-grid" class="levels-path levels-path-10"></div>
+        </div>
       </div>
     </section>
 
     <!-- SETTINGS -->
     <section id="screen-settings" class="overlay-screen" aria-label="Settings">
-      <div class="panel-card panel-narrow">
+      <div class="panel-card panel-narrow glass-panel">
         <div class="panel-header">
           <button id="btn-settings-back" class="icon-btn" type="button" aria-label="Back">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6"></polyline>
             </svg>
           </button>
-          <h2>Settings</h2>
+          <h2 class="display-font">Settings</h2>
           <span class="panel-spacer"></span>
         </div>
 
@@ -182,25 +287,36 @@
               <div class="setting-label">Sound</div>
               <div class="setting-desc">Master audio mute / unmute</div>
             </div>
-            <button id="toggle-mute" class="switch-btn" type="button" role="switch" aria-checked="true">
+            <button id="toggle-mute" class="switch-btn" type="button" role="switch" aria-checked="true" aria-label="Toggle master sound">
               <span class="switch-thumb"></span>
             </button>
           </div>
 
           <div class="setting-row setting-slider">
             <div class="setting-top">
-              <span class="setting-label">Music Volume</span>
+              <label class="setting-label" for="slider-music">Music Volume</label>
               <span id="val-music" class="setting-val">60%</span>
             </div>
-            <input id="slider-music" type="range" min="0" max="100" value="60" />
+            <input id="slider-music" type="range" min="0" max="100" value="60" aria-label="Music volume" />
           </div>
 
           <div class="setting-row setting-slider">
             <div class="setting-top">
-              <span class="setting-label">Effects Volume</span>
+              <label class="setting-label" for="slider-sfx">Effects Volume</label>
               <span id="val-sfx" class="setting-val">80%</span>
             </div>
-            <input id="slider-sfx" type="range" min="0" max="100" value="80" />
+            <input id="slider-sfx" type="range" min="0" max="100" value="80" aria-label="Effects volume" />
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Visual Quality</div>
+              <div class="setting-desc">High adds fog, stars, fireflies &amp; grain</div>
+            </div>
+            <select id="select-quality" class="select-input" aria-label="Visual quality">
+              <option value="high">High</option>
+              <option value="low">Low</option>
+            </select>
           </div>
 
           <div class="setting-row">
@@ -228,16 +344,20 @@
 
     <!-- PAUSE MENU -->
     <section id="screen-pause" class="overlay-screen" aria-label="Paused">
-      <div class="panel-card panel-narrow">
+      <div class="panel-card panel-narrow glass-panel">
         <p class="eyebrow">PAUSED</p>
-        <h2 id="pause-level-title" class="pause-title">The Beginning</h2>
+        <h2 id="pause-level-title" class="pause-title display-font">The Beginning</h2>
         <p id="pause-level-hint" class="pause-hint"></p>
 
         <div class="menu-actions">
           <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
           <button id="btn-restart" class="btn btn-secondary" type="button">Restart Chapter</button>
+          <button id="btn-pause-levels" class="btn btn-secondary" type="button">Levels</button>
+          <div class="pause-quick-row">
+            <button id="btn-pause-sound" class="btn btn-ghost" type="button">Sound: On</button>
+            <button id="btn-pause-controls" class="btn btn-ghost" type="button">Controls</button>
+          </div>
           <button id="btn-pause-settings" class="btn btn-ghost" type="button">Settings</button>
-          <button id="btn-pause-levels" class="btn btn-ghost" type="button">Chapters</button>
           <button id="btn-pause-menu" class="btn btn-ghost" type="button">Main Menu</button>
         </div>
       </div>
@@ -245,20 +365,20 @@
 
     <!-- LEVEL COMPLETE -->
     <section id="screen-complete" class="overlay-screen" aria-label="Chapter Complete">
-      <div class="panel-card panel-narrow complete-card">
+      <div class="panel-card panel-narrow glass-panel complete-card">
         <div class="complete-emblem" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="52" height="52">
-            <polygon points="32,6 54,19 54,45 32,58 10,45 10,19" fill="rgba(243,214,164,0.12)" stroke="#f3d6a4" stroke-width="1.5"/>
-            <polyline points="22,33 29,40 43,24" fill="none" stroke="#f3d6a4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <svg viewBox="0 0 64 64" width="56" height="56">
+            <polygon points="32,6 54,19 54,45 32,58 10,45 10,19" fill="rgba(243,214,164,0.14)" stroke="#f5cb86" stroke-width="1.5"></polygon>
+            <polyline points="22,33 29,40 43,24" fill="none" stroke="#f5cb86" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></polyline>
           </svg>
         </div>
         <p class="eyebrow">GEOMETRY RESOLVED</p>
-        <h2 id="complete-title" class="complete-title">Chapter I Complete</h2>
+        <h2 id="complete-title" class="complete-title display-font">Chapter I Complete</h2>
         <p id="complete-subtitle" class="complete-subtitle">The doorway yields to your step.</p>
         <div id="complete-stats" class="complete-stats"></div>
 
         <div class="menu-actions">
-          <button id="btn-next-level" class="btn btn-primary" type="button">Next Chapter</button>
+          <button id="btn-next-level" class="btn btn-primary" type="button">Next Level</button>
           <button id="btn-complete-replay" class="btn btn-secondary" type="button">Replay</button>
           <button id="btn-complete-menu" class="btn btn-ghost" type="button">Main Menu</button>
         </div>
