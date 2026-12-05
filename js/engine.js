@@ -249,6 +249,110 @@
       return this.userZoomTarget;
     }
 
+    exportCheckpoint() {
+      if (!this.level || !this.player || this.completed) return null;
+      return {
+        levelId: this.level.id,
+        rot: this.rot,
+        gravity: this.gravity,
+        player: {
+          x: this.player.x,
+          y: this.player.y,
+          z: this.player.z,
+          facing: this.player.facing
+        },
+        steps: this.steps,
+        rotations: this.rotations,
+        zoom: this.userZoomTarget,
+        blockStates: this.blocks.map((b) => ({
+          active: Boolean(b.active),
+          feature: b.feature
+            ? {
+                activated: Boolean(b.feature.activated),
+                open: Boolean(b.feature.open),
+                locked: Boolean(b.feature.locked),
+                mirageUsed: Boolean(b.feature.mirageUsed)
+              }
+            : null
+        }))
+      };
+    }
+
+    restoreCheckpoint(cp) {
+      if (!this.level || !cp || cp.levelId !== this.level.id) return false;
+
+      if (Array.isArray(cp.blockStates) && cp.blockStates.length === this.blocks.length) {
+        for (let i = 0; i < this.blocks.length; i++) {
+          const st = cp.blockStates[i];
+          const b = this.blocks[i];
+          b.active = Boolean(st.active);
+          b.bridgeAnim = b.active ? 1 : 0;
+          if (b.feature && st.feature) {
+            b.feature.activated = Boolean(st.feature.activated);
+            b.feature.open = Boolean(st.feature.open);
+            b.feature.locked = Boolean(st.feature.locked);
+            b.feature.mirageUsed = Boolean(st.feature.mirageUsed);
+            b.feature.anim = b.feature.open || b.feature.activated ? 1 : 0;
+          }
+        }
+      }
+
+      this.rebuildMap();
+
+      const rot = ((Number(cp.rot) || 0) % 4 + 4) % 4;
+      this.rot = rot;
+      this.rotAngle = (rot * Math.PI) / 2;
+      this.targetRotAngle = this.rotAngle;
+      this.rotVelocity = 0;
+
+      const grav = cp.gravity === -1 ? -1 : 1;
+      this.gravity = grav;
+      this.gravAnim = grav;
+      this.gravTransition = null;
+      if (this.audio) this.audio.setGravityMood(this.gravity);
+
+      if (cp.player) {
+        const tile = this.getBlock(cp.player.x, cp.player.y, cp.player.z);
+        if (tile && this.isWalkableBlock(tile)) {
+          this.player.x = tile.x;
+          this.player.y = tile.y;
+          this.player.z = tile.z;
+          this.player.renderX = tile.x;
+          this.player.renderY = tile.y;
+          this.player.renderZ = tile.z;
+          this.player.fromX = tile.x;
+          this.player.fromY = tile.y;
+          this.player.fromZ = tile.z;
+          this.player.toX = tile.x;
+          this.player.toY = tile.y;
+          this.player.toZ = tile.z;
+          this.player.moveT = 1;
+          this.player.moving = false;
+          this.player.facing = cp.player.facing === -1 ? -1 : 1;
+          this.player.facingAnim = this.player.facing;
+        }
+      }
+
+      this.moveQueue = [];
+      this.heldDirection = null;
+      this.bufferedInput = null;
+      this.destinationTile = null;
+      this.steps = Math.max(0, Number(cp.steps) || 0);
+      this.rotations = Math.max(0, Number(cp.rotations) || 0);
+
+      if (typeof cp.zoom === 'number') {
+        const clampedZoom = clamp(cp.zoom, this.minZoom, this.maxZoom);
+        this.userZoomTarget = clampedZoom;
+        this.userZoom = clampedZoom;
+      }
+
+      this.recomputeBlockAO();
+      this.computeLayout();
+      this.refreshPerspectiveEdges(true);
+      this.notifyContext();
+      return true;
+    }
+
     resize() {
       const rect = this.canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);

@@ -2,10 +2,14 @@
   'use strict';
 
   const STORAGE_KEY = 'impossible_game_save_v1';
+  const SAVE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours limited-time save
 
   const DEFAULT_SAVE = {
     unlockedLevel: 1,
     completedLevels: [],
+    checkpoint: null,
+    savedAt: null,
+    expiresAt: null,
     settings: {
       muted: false,
       musicVolume: 0.6,
@@ -20,10 +24,33 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return JSON.parse(JSON.stringify(DEFAULT_SAVE));
       const parsed = JSON.parse(raw);
+      const settings = Object.assign({}, DEFAULT_SAVE.settings, parsed.settings || {});
+      const now = Date.now();
+      const expiresAt = typeof parsed.expiresAt === 'number' ? parsed.expiresAt : null;
+
+      if (expiresAt !== null && now >= expiresAt) {
+        const expired = JSON.parse(JSON.stringify(DEFAULT_SAVE));
+        expired.settings = settings;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(expired));
+        } catch (err) {
+          // Ignore write failures
+        }
+        return expired;
+      }
+
+      const unlocked = Math.max(1, Math.min(global.IMPOSSIBLE_LEVELS.length, parsed.unlockedLevel || 1));
+      const completed = Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [];
+      const hasProgress = unlocked > 1 || completed.length > 0 || Boolean(parsed.checkpoint);
+      const resolvedExpiry = hasProgress ? (expiresAt || now + SAVE_TTL_MS) : null;
+
       return {
-        unlockedLevel: Math.max(1, Math.min(global.IMPOSSIBLE_LEVELS.length, parsed.unlockedLevel || 1)),
-        completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
-        settings: Object.assign({}, DEFAULT_SAVE.settings, parsed.settings || {})
+        unlockedLevel: unlocked,
+        completedLevels: completed,
+        checkpoint: parsed.checkpoint && typeof parsed.checkpoint === 'object' ? parsed.checkpoint : null,
+        savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : (hasProgress ? now : null),
+        expiresAt: resolvedExpiry,
+        settings
       };
     } catch (e) {
       return JSON.parse(JSON.stringify(DEFAULT_SAVE));
@@ -80,6 +107,8 @@
     btnLevels: document.getElementById('btn-levels'),
     btnSettings: document.getElementById('btn-settings'),
     menuProgressNote: document.getElementById('menu-progress-note'),
+    menuSaveExpiry: document.getElementById('menu-save-expiry'),
+    settingsSaveExpiry: document.getElementById('settings-save-expiry'),
 
     levelsGrid: document.getElementById('levels-grid'),
     actTabs: document.getElementById('act-tabs'),
@@ -97,6 +126,7 @@
     btnResetProgress: document.getElementById('btn-reset-progress'),
 
     btnPause: document.getElementById('btn-pause'),
+    btnHudSave: document.getElementById('btn-hud-save'),
     btnHudSound: document.getElementById('btn-hud-sound'),
     iconSoundOn: document.getElementById('icon-sound-on'),
     iconSoundOff: document.getElementById('icon-sound-off'),
@@ -108,6 +138,8 @@
     pauseLevelTitle: document.getElementById('pause-level-title'),
     pauseLevelHint: document.getElementById('pause-level-hint'),
     btnResume: document.getElementById('btn-resume'),
+    btnPauseSave: document.getElementById('btn-pause-save'),
+    pauseSaveStatus: document.getElementById('pause-save-status'),
     btnRestart: document.getElementById('btn-restart'),
     btnPauseSound: document.getElementById('btn-pause-sound'),
     btnPauseControls: document.getElementById('btn-pause-controls'),
@@ -421,21 +453,132 @@
     engine.setQuality(saveData.settings.quality || 'high');
   }
 
+  function formatRemainingTime(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const hours = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hours >= 1) {
+      return `${hours}h ${String(mins).padStart(2, '0')}m`;
+    }
+    if (mins >= 1) {
+      return `${mins}m ${String(secs).padStart(2, '0')}s`;
+    }
+    return `${secs}s`;
+  }
+
+  function refreshSaveCountdownUI() {
+    const now = Date.now();
+    const hasExpiry = typeof saveData.expiresAt === 'number' && saveData.expiresAt > now;
+    const remMs = hasExpiry ? saveData.expiresAt - now : 0;
+    const isSoon = hasExpiry && remMs < 60 * 60 * 1000;
+
+    if (els.menuSaveExpiry) {
+      if (hasExpiry) {
+        const prefix = saveData.checkpoint ? 'Checkpoint expires in' : 'Save expires in';
+        els.menuSaveExpiry.textContent = `${prefix} ${formatRemainingTime(remMs)}`;
+        els.menuSaveExpiry.classList.remove('hidden', 'is-idle');
+        els.menuSaveExpiry.classList.toggle('is-expiring', isSoon);
+      } else {
+        els.menuSaveExpiry.classList.add('hidden');
+        els.menuSaveExpiry.classList.remove('is-expiring');
+      }
+    }
+
+    if (els.pauseSaveStatus) {
+      if (hasExpiry) {
+        const label = saveData.checkpoint ? 'Checkpoint active' : 'Progress saved';
+        els.pauseSaveStatus.textContent = `${label} · ${formatRemainingTime(remMs)} left`;
+        els.pauseSaveStatus.classList.remove('is-idle');
+        els.pauseSaveStatus.classList.toggle('is-expiring', isSoon);
+      } else {
+        els.pauseSaveStatus.textContent = 'Saves expire automatically after 24h';
+        els.pauseSaveStatus.classList.add('is-idle');
+        els.pauseSaveStatus.classList.remove('is-expiring');
+      }
+    }
+
+    if (els.settingsSaveExpiry) {
+      if (hasExpiry) {
+        els.settingsSaveExpiry.textContent = `Timed save: ${formatRemainingTime(remMs)} left`;
+      } else {
+        els.settingsSaveExpiry.textContent = 'No active timed save (24h limit)';
+      }
+    }
+  }
+
+  function expireProgressIfNeeded() {
+    if (typeof saveData.expiresAt !== 'number') return false;
+    if (Date.now() < saveData.expiresAt) return false;
+
+    saveData.unlockedLevel = 1;
+    saveData.completedLevels = [];
+    saveData.checkpoint = null;
+    saveData.savedAt = null;
+    saveData.expiresAt = null;
+    writeSave(saveData);
+    refreshMenuUI();
+    renderLevelsGrid();
+    if (gameState === 'playing') {
+      showPrompt('24h save timer expired. Progress reset to Chapter I.', 4000);
+    }
+    return true;
+  }
+
+  function saveCurrentCheckpoint() {
+    const cp = engine.exportCheckpoint();
+    const now = Date.now();
+    if (cp) {
+      saveData.checkpoint = cp;
+    }
+    saveData.savedAt = now;
+    saveData.expiresAt = now + SAVE_TTL_MS;
+    writeSave(saveData);
+    refreshMenuUI();
+    if (audio && audio.ctx) {
+      audio.playSwitch();
+    }
+
+    if (els.btnHudSave) {
+      els.btnHudSave.classList.add('is-saved');
+      setTimeout(() => {
+        els.btnHudSave.classList.remove('is-saved');
+      }, 1100);
+    }
+    if (els.btnPauseSave) {
+      els.btnPauseSave.textContent = 'Saved for 24h!';
+      setTimeout(() => {
+        els.btnPauseSave.textContent = 'Save Progress (24h)';
+      }, 1400);
+    }
+    if (gameState === 'playing') {
+      showPrompt('Progress & checkpoint saved for 24h.', 2600);
+    }
+  }
+
   function refreshMenuUI() {
     const nextIdx = Math.min(saveData.unlockedLevel - 1, levels.length - 1);
     const targetLevel = levels[nextIdx];
     const completedCount = saveData.completedLevels.length;
+    const cpLevel = saveData.checkpoint
+      ? levels.find((l) => l.id === saveData.checkpoint.levelId)
+      : null;
 
-    if (completedCount >= levels.length) {
+    if (cpLevel) {
+      els.btnPlayLabel.textContent = `Resume Save · Ch. ${cpLevel.roman}`;
+      els.menuProgressNote.textContent = `${completedCount} of ${levels.length} chapters resolved`;
+    } else if (completedCount >= levels.length) {
       els.btnPlayLabel.textContent = 'Replay Chapter I';
       els.menuProgressNote.textContent = `All ${levels.length} chapters resolved`;
     } else if (saveData.unlockedLevel > 1) {
-      els.btnPlayLabel.textContent = `Continue — Chapter ${targetLevel.roman}`;
+      els.btnPlayLabel.textContent = `Continue — Ch. ${targetLevel.roman}`;
       els.menuProgressNote.textContent = `${completedCount} of ${levels.length} chapters resolved`;
     } else {
       els.btnPlayLabel.textContent = 'Enter Chapter I';
       els.menuProgressNote.textContent = 'Chapter I unlocked';
     }
+
+    refreshSaveCountdownUI();
   }
 
   function renderLevelsGrid(actIdx = selectedActIdx) {
@@ -506,7 +649,7 @@
     }
   }
 
-  function startLevel(idx) {
+  function startLevel(idx, checkpoint = null) {
     currentLevelIdx = Math.max(0, Math.min(levels.length - 1, idx));
     const lvl = levels[currentLevelIdx];
 
@@ -526,9 +669,14 @@
 
     renderHudProgressDots(currentLevelIdx);
     engine.loadLevel(lvl);
+    const restored = checkpoint ? engine.restoreCheckpoint(checkpoint) : false;
     setGameState('playing');
     playLevelIntro(lvl);
-    showPrompt(lvl.hint, 4800);
+    if (restored && typeof saveData.expiresAt === 'number') {
+      showPrompt(`Saved checkpoint restored (${formatRemainingTime(saveData.expiresAt - Date.now())} left).`, 4200);
+    } else {
+      showPrompt(lvl.hint, 4800);
+    }
   }
 
   function handleLevelComplete(stats) {
@@ -539,6 +687,9 @@
     if (lvl.id >= saveData.unlockedLevel && lvl.id < levels.length) {
       saveData.unlockedLevel = lvl.id + 1;
     }
+    saveData.checkpoint = null;
+    saveData.savedAt = Date.now();
+    saveData.expiresAt = saveData.savedAt + SAVE_TTL_MS;
     writeSave(saveData);
     refreshMenuUI();
     renderHudProgressDots(currentLevelIdx);
@@ -574,6 +725,12 @@
 
   els.btnPlay.addEventListener('click', () => {
     ensureAudio();
+    expireProgressIfNeeded();
+    const cp = saveData.checkpoint;
+    if (cp && cp.levelId >= 1 && cp.levelId <= levels.length) {
+      runIrisTransition(() => startLevel(cp.levelId - 1, cp));
+      return;
+    }
     const completedAll = saveData.completedLevels.length >= levels.length;
     const idx = completedAll ? 0 : Math.min(saveData.unlockedLevel - 1, levels.length - 1);
     runIrisTransition(() => startLevel(idx));
@@ -660,6 +817,9 @@
   els.btnResetProgress.addEventListener('click', () => {
     saveData.unlockedLevel = 1;
     saveData.completedLevels = [];
+    saveData.checkpoint = null;
+    saveData.savedAt = null;
+    saveData.expiresAt = null;
     writeSave(saveData);
     refreshMenuUI();
     renderLevelsGrid();
@@ -671,8 +831,26 @@
 
   // Pause & HUD actions
   els.btnPause.addEventListener('click', () => {
-    if (gameState === 'playing') setGameState('paused');
+    if (gameState === 'playing') {
+      expireProgressIfNeeded();
+      refreshSaveCountdownUI();
+      setGameState('paused');
+    }
   });
+
+  if (els.btnHudSave) {
+    els.btnHudSave.addEventListener('click', () => {
+      ensureAudio();
+      saveCurrentCheckpoint();
+    });
+  }
+
+  if (els.btnPauseSave) {
+    els.btnPauseSave.addEventListener('click', () => {
+      ensureAudio();
+      saveCurrentCheckpoint();
+    });
+  }
 
   els.btnHudRestart.addEventListener('click', () => {
     ensureAudio();
@@ -1006,6 +1184,14 @@
   engine.resize();
   engine.loadLevel(levels[0]);
   setGameState('menu');
+
+  if (typeof setInterval === 'function') {
+    setInterval(() => {
+      if (!expireProgressIfNeeded()) {
+        refreshSaveCountdownUI();
+      }
+    }, 1000);
+  }
 
   let lastTime = performance.now();
   function frame(now) {
